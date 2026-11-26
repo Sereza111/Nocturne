@@ -1,0 +1,424 @@
+<Window x:Class="Nocturne.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Nocturne" Width="1060" Height="812" MinWidth="720" MinHeight="480" WindowStartupLocation="CenterScreen" Background="#0E0E0E" Foreground="#F0EFED" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+  <Window.Resources>
+    <Style x:Key="Subtle" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="#B2B2B2" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style x:Key="Panel" TargetType="Border">
+      <Setter Property="Background" Value="#171717" />
+      <Setter Property="BorderBrush" Value="#373737" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style x:Key="RuleRow" TargetType="Border">
+      <Setter Property="BorderBrush" Value="#343434" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="Padding" Value="0,12" />
+    </Style>
+    <Style TargetType="Button">
+      <Setter Property="Foreground" Value="#E5E5E5" />
+      <Setter Property="Background" Value="#232323" />
+      <Setter Property="BorderBrush" Value="#505050" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Padding" Value="14,8" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Box" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Background="{TemplateBinding Background}" CornerRadius="2" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Box" Property="BorderBrush" Value="#EEEEEE" />
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Box" Property="Opacity" Value="0.72" />
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Box" Property="BorderBrush" Value="#EEEEEE" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Nav" TargetType="RadioButton">
+      <Setter Property="Padding" Value="14,10" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Foreground" Value="#ABABAB" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="Tab" Background="Transparent" BorderThickness="0,0,0,2" Padding="{TemplateBinding Padding}">
+              <ContentPresenter VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter Property="Foreground" Value="#F5F5F5" />
+                <Setter TargetName="Tab" Property="BorderBrush" Value="#DADADA" />
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Tab" Property="Background" Value="#252525" />
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Tab" Property="Background" Value="#303030" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="CheckBox">
+      <Setter Property="Foreground" Value="#EBEBEB" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <StackPanel Orientation="Horizontal">
+              <Border x:Name="Track" Width="31" Height="16" CornerRadius="8" BorderThickness="1" BorderBrush="#999999" VerticalAlignment="Center" Background="#202020">
+                <Ellipse x:Name="Thumb" Width="8" Height="8" HorizontalAlignment="Left" Margin="3,0" Fill="#AAAAAA" />
+              </Border>
+              <ContentPresenter Margin="10,0,0,0" VerticalAlignment="Center" />
+            </StackPanel>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right" />
+                <Setter TargetName="Thumb" Property="Fill" Value="#111111" />
+                <Setter TargetName="Track" Property="Background" Value="#D5D5D5" />
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Track" Property="BorderBrush" Value="White" />
+                <Setter TargetName="Track" Property="BorderThickness" Value="2" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="TextBox">
+      <Setter Property="Background" Value="#202020" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="BorderBrush" Value="#606060" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CaretBrush" Value="White" />
+      <Setter Property="Padding" Value="7,4" />
+      <Setter Property="FontSize" Value="14" />
+    </Style>
+  </Window.Resources>
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="66" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="34" />
+    </Grid.RowDefinitions>
+    <Border BorderBrush="#343434" BorderThickness="0,0,0,1" Background="#141414" Padding="26,0">
+      <DockPanel LastChildFill="True">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left">
+          <Viewbox Width="32" Height="39">
+            <Canvas Width="32" Height="40">
+              <Path Stroke="#E2E2E2" StrokeThickness="1.5" Data="M16,1 L30,10 V27 L16,39 2,27 V10 Z M16,4 V11 M16,29 V36 M4,19 H10 M22,19 H28" />
+              <Path Fill="#DBDBDB" Data="M16,7 L18,16 24,19 18,22 16,32 14,22 8,19 14,16 Z" />
+            </Canvas>
+          </Viewbox>
+          <TextBlock Text="NOCTURNE" FontSize="22" FontWeight="Bold" Margin="11,0,0,2" VerticalAlignment="Center" />
+        </StackPanel>
+        <Button Content="В трей" DockPanel.Dock="Right" Click="Hide_Click" VerticalAlignment="Center" Margin="16,0,0,0" ToolTip="Скрыть окно в области уведомлений" />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+          <RadioButton x:Name="OverviewTab" Content="Обзор" Style="{StaticResource Nav}" IsChecked="True" Checked="Navigate" />
+          <RadioButton x:Name="RulesTab" Content="Правила" Style="{StaticResource Nav}" Checked="Navigate" />
+          <RadioButton x:Name="HistoryTab" Content="Журнал" Style="{StaticResource Nav}" Checked="Navigate" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    <Grid Grid.Row="1">
+      <ScrollViewer x:Name="OverviewPage" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="28,20,28,20">
+          <DockPanel Margin="0,0,0,14">
+            <TextBlock x:Name="DateLabel" DockPanel.Dock="Right" VerticalAlignment="Center" Style="{StaticResource Subtle}" />
+            <TextBlock Text="Обзор системы" FontSize="29" FontWeight="Bold" />
+          </DockPanel>
+          <Border Style="{StaticResource Panel}" Background="#131313">
+            <Grid ClipToBounds="True" MinHeight="232">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="51*" />
+                <ColumnDefinition Width="49*" />
+              </Grid.ColumnDefinitions>
+              <Border Grid.Column="1" RenderOptions.BitmapScalingMode="HighQuality">
+                <Border.Background><ImageBrush ImageSource="Views/LunarPlate.png" Stretch="UniformToFill"/></Border.Background>
+                <Border.OpacityMask>
+                  <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                    <GradientStop Color="Transparent" Offset="0" />
+                    <GradientStop Color="White" Offset=".16" />
+                  </LinearGradientBrush>
+                </Border.OpacityMask>
+              </Border>
+              <Border Padding="22,18" VerticalAlignment="Center">
+                <StackPanel>
+                  <StackPanel Orientation="Horizontal">
+                    <Path Data="M0,5 H6 L8,2 11,8 14,0 17,5 H23" Stroke="#D6D6D6" StrokeThickness="1.2" Width="23" Height="10" Margin="0,0,8,0" VerticalAlignment="Center" />
+                    <TextBlock Text="СОСТОЯНИЕ" Foreground="#BBBBBB" FontWeight="SemiBold" FontSize="11" />
+                  </StackPanel>
+                  <TextBlock x:Name="StatusTitle" Text="Запуск наблюдения" FontSize="29" FontWeight="Bold" TextWrapping="Wrap" Margin="0,6,0,3" />
+                  <TextBlock x:Name="StatusDetail" Text="Ожидание первого измерения." Foreground="#C6C6C6" TextWrapping="Wrap" FontSize="13" />
+                  <WrapPanel Margin="0,15,0,0">
+                    <Button x:Name="PauseButton" Click="Pause_Click" Content="Пауза" Foreground="#121212" Background="#E2E2E2" BorderBrush="#E2E2E2" Margin="0,0,7,3" />
+                    <Button Content="Показать часы" Click="Preview_Click" Margin="0,0,0,3" />
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
+            </Grid>
+          </Border>
+          <DockPanel Margin="0,23,0,11">
+            <TextBlock DockPanel.Dock="Right" Text="Текущие показатели" Foreground="#989898" FontSize="12" VerticalAlignment="Bottom" HorizontalAlignment="Right" />
+            <TextBlock Text="Активность" FontSize="19" FontWeight="SemiBold" />
+          </DockPanel>
+          <UniformGrid Columns="4">
+            <Border Style="{StaticResource Panel}" Margin="0,0,4,0" Padding="15,13">
+              <Grid>
+                <Grid.RowDefinitions>
+                  <RowDefinition />
+                  <RowDefinition />
+                </Grid.RowDefinitions>
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Left" Text="" FontFamily="Segoe MDL2 Assets" FontSize="15" Foreground="#BCBCBC" Margin="0,0,8,0" VerticalAlignment="Center" />
+                  <TextBlock Text="Без ввода" Style="{StaticResource Subtle}" TextTrimming="CharacterEllipsis" ToolTip="Без ввода" />
+                </DockPanel>
+                <TextBlock x:Name="InputIdleValue" Grid.Row="1" Text="—" Margin="0,6,0,0" FontSize="21" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
+              </Grid>
+            </Border>
+            <Border Style="{StaticResource Panel}" Margin="4,0,4,0" Padding="15,13">
+              <Grid>
+                <Grid.RowDefinitions>
+                  <RowDefinition />
+                  <RowDefinition />
+                </Grid.RowDefinitions>
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Left" Text="" FontFamily="Segoe MDL2 Assets" FontSize="15" Foreground="#BCBCBC" Margin="0,0,8,0" VerticalAlignment="Center" />
+                  <TextBlock Text="Сеть · приём и передача" Style="{StaticResource Subtle}" TextTrimming="CharacterEllipsis" ToolTip="Сеть · приём и передача" />
+                </DockPanel>
+                <TextBlock x:Name="NetworkValue" Grid.Row="1" Text="—" Margin="0,6,0,0" FontSize="21" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
+              </Grid>
+            </Border>
+            <Border Style="{StaticResource Panel}" Margin="4,0,4,0" Padding="15,13">
+              <Grid>
+                <Grid.RowDefinitions>
+                  <RowDefinition />
+                  <RowDefinition />
+                </Grid.RowDefinitions>
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Left" Text="" FontFamily="Segoe MDL2 Assets" FontSize="15" Foreground="#BCBCBC" Margin="0,0,8,0" VerticalAlignment="Center" />
+                  <TextBlock Text="Процессор" Style="{StaticResource Subtle}" TextTrimming="CharacterEllipsis" ToolTip="Процессор" />
+                </DockPanel>
+                <TextBlock x:Name="CpuValue" Grid.Row="1" Text="—" Margin="0,6,0,0" FontSize="21" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
+              </Grid>
+            </Border>
+            <Border Style="{StaticResource Panel}" Margin="4,0,0,0" Padding="15,13">
+              <Grid>
+                <Grid.RowDefinitions>
+                  <RowDefinition />
+                  <RowDefinition />
+                </Grid.RowDefinitions>
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Left" Text="" FontFamily="Segoe MDL2 Assets" FontSize="15" Foreground="#BCBCBC" Margin="0,0,8,0" VerticalAlignment="Center" />
+                  <TextBlock Text="Диск · чтение и запись" Style="{StaticResource Subtle}" TextTrimming="CharacterEllipsis" ToolTip="Диск · чтение и запись" />
+                </DockPanel>
+                <TextBlock x:Name="DiskValue" Grid.Row="1" Text="—" Margin="0,6,0,0" FontSize="21" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
+              </Grid>
+            </Border>
+          </UniformGrid>
+          <DockPanel Margin="0,23,0,11">
+            <TextBlock DockPanel.Dock="Right" Text="" Foreground="#989898" FontSize="12" VerticalAlignment="Bottom" HorizontalAlignment="Right" />
+            <TextBlock Text="Правила покоя" FontSize="19" FontWeight="SemiBold" />
+          </DockPanel>
+          <Border Style="{StaticResource Panel}" Padding="3,4">
+            <UniformGrid Columns="4">
+              <Border Padding="14,10" BorderBrush="#383838" BorderThickness="0,0,0,0">
+                <StackPanel>
+                  <TextBlock Text="Часы на рабочем столе" Style="{StaticResource Subtle}" />
+                  <TextBlock x:Name="ClockPlan" FontWeight="SemiBold" Margin="0,3,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+              <Border Padding="14,10" BorderBrush="#383838" BorderThickness="1,0,0,0">
+                <StackPanel>
+                  <TextBlock Text="Гашение дисплея" Style="{StaticResource Subtle}" />
+                  <TextBlock x:Name="DisplayOffPlan" FontWeight="SemiBold" Margin="0,3,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+              <Border Padding="14,10" BorderBrush="#383838" BorderThickness="1,0,0,0">
+                <StackPanel>
+                  <TextBlock Text="Охлаждение" Style="{StaticResource Subtle}" />
+                  <TextBlock x:Name="CoolPlan" FontWeight="SemiBold" Margin="0,3,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+              <Border Padding="14,10" BorderBrush="#383838" BorderThickness="1,0,0,0">
+                <StackPanel>
+                  <TextBlock Text="Переход в сон" Style="{StaticResource Subtle}" />
+                  <TextBlock x:Name="SleepPlan" FontWeight="SemiBold" Margin="0,3,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+            </UniformGrid>
+          </Border>
+          <Grid Margin="0,14,0,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="QuietValue" Style="{StaticResource Subtle}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Content="Открыть правила  →" Click="OpenRules_Click" Padding="10,5" Background="Transparent" />
+          </Grid>
+        </StackPanel>
+      </ScrollViewer>
+      <ScrollViewer x:Name="RulesPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="28,21,28,25">
+          <TextBlock Text="Правила покоя" FontSize="29" FontWeight="Bold" />
+          <TextBlock Text="Выберите действия и длительность ожидания." Style="{StaticResource Subtle}" Margin="0,3,0,10" />
+          <Border Style="{StaticResource RuleRow}">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition />
+                <ColumnDefinition Width="130" />
+              </Grid.ColumnDefinitions>
+              <StackPanel VerticalAlignment="Center">
+                <CheckBox x:Name="ScreenCheck" Content="Часы поверх обоев" AutomationProperties.Name="Часы поверх обоев" />
+                <TextBlock Style="{StaticResource Subtle}" Text="После последнего ввода с мыши или клавиатуры." Margin="0,4,8,0" TextWrapping="Wrap" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <TextBox x:Name="ScreenMinutes" Width="71" AutomationProperties.Name="Часы поверх обоев, длительность в минутах" />
+                <TextBlock Text="мин" Width="34" Margin="9,0,0,0" VerticalAlignment="Center" Style="{StaticResource Subtle}" />
+              </StackPanel>
+            </Grid>
+          </Border>
+          <Border Style="{StaticResource RuleRow}">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition />
+                <ColumnDefinition Width="130" />
+              </Grid.ColumnDefinitions>
+              <StackPanel VerticalAlignment="Center">
+                <CheckBox x:Name="DisplayOffCheck" Content="Гасить дисплей" AutomationProperties.Name="Гасить дисплей" />
+                <TextBlock Style="{StaticResource Subtle}" Text="Выключить монитор после непрерывного покоя. Ввод вернёт изображение." Margin="0,4,8,0" TextWrapping="Wrap" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <TextBox x:Name="DisplayOffMinutes" Width="71" AutomationProperties.Name="Гашение дисплея, длительность в минутах" />
+                <TextBlock Text="мин" Width="34" Margin="9,0,0,0" VerticalAlignment="Center" Style="{StaticResource Subtle}" />
+              </StackPanel>
+            </Grid>
+          </Border>
+          <Border Style="{StaticResource RuleRow}">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition />
+                <ColumnDefinition Width="130" />
+              </Grid.ColumnDefinitions>
+              <StackPanel VerticalAlignment="Center">
+                <CheckBox x:Name="CoolingCheck" Content="Охлаждение" AutomationProperties.Name="Охлаждение" />
+                <TextBlock Style="{StaticResource Subtle}" Text="Энергосберегающий профиль во время непрерывного покоя." Margin="0,4,8,0" TextWrapping="Wrap" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <TextBox x:Name="CoolingMinutes" Width="71" AutomationProperties.Name="Охлаждение, длительность в минутах" />
+                <TextBlock Text="мин" Width="34" Margin="9,0,0,0" VerticalAlignment="Center" Style="{StaticResource Subtle}" />
+              </StackPanel>
+            </Grid>
+          </Border>
+          <Border Style="{StaticResource RuleRow}">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition />
+                <ColumnDefinition Width="130" />
+              </Grid.ColumnDefinitions>
+              <StackPanel VerticalAlignment="Center">
+                <CheckBox x:Name="SleepCheck" Content="Спящий режим" AutomationProperties.Name="Спящий режим" />
+                <TextBlock Style="{StaticResource Subtle}" Text="После непрерывного покоя по всем показателям." Margin="0,4,8,0" TextWrapping="Wrap" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <TextBox x:Name="SleepMinutes" Width="71" AutomationProperties.Name="Спящий режим, длительность в минутах" />
+                <TextBlock Text="мин" Width="34" Margin="9,0,0,0" VerticalAlignment="Center" Style="{StaticResource Subtle}" />
+              </StackPanel>
+            </Grid>
+          </Border>
+          <DockPanel Margin="0,23,0,11">
+            <TextBlock DockPanel.Dock="Right" Text="" Foreground="#989898" FontSize="12" VerticalAlignment="Bottom" HorizontalAlignment="Right" />
+            <TextBlock Text="Пороги активности" FontSize="19" FontWeight="SemiBold" />
+          </DockPanel>
+          <TextBlock Text="При достижении любого порога отсчёт покоя начинается заново." Style="{StaticResource Subtle}" TextWrapping="Wrap" />
+          <Border Style="{StaticResource RuleRow}">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <TextBox x:Name="NetworkThreshold" Width="74" AutomationProperties.Name="Сетевой трафик, КиБ/с" />
+                <TextBlock Text="КиБ/с" Width="42" Margin="10,0,0,0" VerticalAlignment="Center" Style="{StaticResource Subtle}" />
+              </StackPanel>
+              <TextBlock Text="Сетевой трафик" VerticalAlignment="Center" FontWeight="SemiBold" />
+            </DockPanel>
+          </Border>
+          <Border Style="{StaticResource RuleRow}">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <TextBox x:Name="CpuThreshold" Width="74" AutomationProperties.Name="Загрузка процессора, %" />
+                <TextBlock Text="%" Width="42" Margin="10,0,0,0" VerticalAlignment="Center" Style="{StaticResource Subtle}" />
+              </StackPanel>
+              <TextBlock Text="Загрузка процессора" VerticalAlignment="Center" FontWeight="SemiBold" />
+            </DockPanel>
+          </Border>
+          <Border Style="{StaticResource RuleRow}">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <TextBox x:Name="DiskThreshold" Width="74" AutomationProperties.Name="Дисковая активность, МиБ/с" />
+                <TextBlock Text="МиБ/с" Width="42" Margin="10,0,0,0" VerticalAlignment="Center" Style="{StaticResource Subtle}" />
+              </StackPanel>
+              <TextBlock Text="Дисковая активность" VerticalAlignment="Center" FontWeight="SemiBold" />
+            </DockPanel>
+          </Border>
+          <DockPanel Margin="0,18,0,0">
+            <Button DockPanel.Dock="Right" Click="Save_Click" Content="Сохранить правила" Background="#E2E2E2" Foreground="#121212" />
+            <TextBlock x:Name="SaveFeedback" Margin="0,0,10,0" TextWrapping="Wrap" VerticalAlignment="Center" Style="{StaticResource Subtle}" />
+          </DockPanel>
+        </StackPanel>
+      </ScrollViewer>
+      <Grid x:Name="HistoryPage" Visibility="Collapsed" Margin="28,21,28,20">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition />
+        </Grid.RowDefinitions>
+        <TextBlock Text="Журнал событий" FontSize="29" FontWeight="Bold" />
+        <TextBlock Grid.Row="1" Text="Изменения состояния и действия приложения" Margin="0,4,0,16" Style="{StaticResource Subtle}" />
+        <Grid Grid.Row="2">
+          <TextBlock x:Name="EmptyHistory" Text="Пока нет событий." Style="{StaticResource Subtle}" />
+          <ListBox x:Name="HistoryList" Background="Transparent" BorderThickness="0" Foreground="#DDDDDD" ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" Focusable="False">
+            <ListBox.ItemContainerStyle>
+              <Style TargetType="ListBoxItem">
+                <Setter Property="Focusable" Value="False" />
+                <Setter Property="IsHitTestVisible" Value="False" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+              </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <Border BorderBrush="#303030" BorderThickness="0,0,0,1" Padding="0,9">
+                  <DockPanel>
+                    <TextBlock DockPanel.Dock="Left" Width="150" Text="{Binding Timestamp}" FontFamily="Consolas" FontSize="13" Foreground="#B3B3B3" />
+                    <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+                  </DockPanel>
+                </Border>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Grid>
+      </Grid>
+    </Grid>
+    <Border Grid.Row="2" BorderThickness="0,1,0,0" BorderBrush="#353535" Padding="28,0">
+      <DockPanel VerticalAlignment="Center">
+        <TextBlock x:Name="UpdateValue" DockPanel.Dock="Right" Style="{StaticResource Subtle}" />
+        <StackPanel Orientation="Horizontal">
+          <Ellipse x:Name="LiveDot" Fill="#D3D3D3" Height="6" Width="6" Margin="0,0,8,0" />
+          <TextBlock x:Name="MonitorValue" Style="{StaticResource Subtle}" Text="Подготовка наблюдения" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+  </Grid>
+</Window>
