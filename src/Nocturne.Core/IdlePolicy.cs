@@ -3,13 +3,17 @@ namespace Nocturne.Core;
 public sealed class IdlePolicy
 {
     internal static readonly TimeSpan MaximumSampleGap = TimeSpan.FromSeconds(30);
+    // At the usual 2-second polling cadence this also covers bursty transfers.
+    private static readonly TimeSpan BurstWindow = TimeSpan.FromSeconds(15);
     private TimeSpan? previousSample;
-    private TimeSpan? quietSince;
+    private TimeSpan? lastBusySample;
+    private TimeSpan quietFor;
 
     public void Reset()
     {
         previousSample = null;
-        quietSince = null;
+        lastBusySample = null;
+        quietFor = TimeSpan.Zero;
     }
 
     public IdleDecision Evaluate(ActivitySample sample, IdleOptions options)
@@ -25,23 +29,32 @@ public sealed class IdlePolicy
 
         var elapsed = sample.Uptime - (previousSample ?? sample.Uptime);
         if (elapsed <= TimeSpan.Zero || elapsed > MaximumSampleGap)
-            quietSince = null;
+        {
+            Reset();
+            elapsed = TimeSpan.Zero;
+        }
+        bool previousWasBusy = lastBusySample.HasValue && lastBusySample == previousSample;
+        bool withinBurstWindow = lastBusySample.HasValue && sample.Uptime - lastBusySample.Value <= BurstWindow;
         previousSample = sample.Uptime;
 
         string? activity = FindActivity(sample, options);
         if (activity != null)
         {
-            quietSince = null;
-            return new(TimeSpan.Zero, showClock, false, false, activity);
+            // One busy interval immediately blocks actions. A second hit confirms work
+            // and discards preceding quiet time, even with idle samples between hits.
+            if (withinBurstWindow || previousWasBusy || sample.InputIdle <= elapsed)
+                quietFor = TimeSpan.Zero;
+            lastBusySample = sample.Uptime;
+            return new(quietFor, showClock, false, false, activity);
         }
 
-        quietSince ??= sample.Uptime;
-        // An input event may land between two polls, including the first poll after a stall.
-        var lastInput = sample.Uptime - sample.InputIdle;
-        if (lastInput > quietSince.Value)
-            quietSince = lastInput;
-
-        var quietFor = sample.Uptime - quietSince.Value;
+        if (!previousWasBusy)
+            quietFor += elapsed;
+        // Input may have occurred between polls, including during a burst hold.
+        if (sample.InputIdle < quietFor)
+            quietFor = sample.InputIdle;
+        if (withinBurstWindow)
+            return new(quietFor, showClock, false, false, "Проверка после всплеска нагрузки");
         bool shouldSleep = options.SleepEnabled && options.SleepQuietMinutes >= 1
             && quietFor >= TimeSpan.FromMinutes(options.SleepQuietMinutes);
         bool shouldCool = options.CoolingEnabled && options.CoolingQuietMinutes >= 1
@@ -49,6 +62,7 @@ public sealed class IdlePolicy
         string reason = sample.InputIdle < TimeSpan.FromSeconds(3) ? "Ввод пользователя" : "Нагрузка ниже порогов";
         return new(quietFor, showClock, shouldSleep, shouldCool, reason)
         {
+            CountingQuiet = sample.InputIdle >= TimeSpan.FromSeconds(3),
             ShouldTurnOffDisplay = options.DisplayOffEnabled && options.DisplayOffQuietMinutes >= 1
                 && quietFor >= TimeSpan.FromMinutes(options.DisplayOffQuietMinutes)
         };

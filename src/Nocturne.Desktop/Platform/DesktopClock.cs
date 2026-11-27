@@ -22,25 +22,28 @@ public sealed class DesktopClock : IDisposable
 {
     private readonly List<Face> faces = new();
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(200) };
-    private object? shell;
-    private bool minimized;
+    private long previewUntil;
     private uint inputAtShow;
     public bool IsVisible => faces.Count != 0;
 
     public DesktopClock() => timer.Tick += Tick;
 
-    public void Show()
+    public void Show() => Open(preview: false);
+
+    public void Preview()
+    {
+        Hide();
+        Open(preview: true);
+    }
+
+    private void Open(bool preview)
     {
         if (IsVisible || !OnInteractiveDesktop() || !ReadInput(out inputAtShow)) return;
+        IntPtr desktop = preview ? IntPtr.Zero : FindDesktopLayer();
+        if (!preview && desktop == IntPtr.Zero) return;
+        previewUntil = preview ? Environment.TickCount64 + 5000 : 0;
         try
         {
-            if (!ShellIsForeground())
-            {
-                Type type = Type.GetTypeFromProgID("Shell.Application", throwOnError: true)!;
-                shell = Activator.CreateInstance(type);
-                ((dynamic)shell!).MinimizeAll();
-                minimized = true;
-            }
             var monitors = new List<Rect>();
             EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr monitor, IntPtr dc, ref Rect bounds, IntPtr data) =>
             {
@@ -52,7 +55,7 @@ public sealed class DesktopClock : IDisposable
             {
                 var face = new Face();
                 faces.Add(face);
-                face.Open(bounds);
+                face.Open(bounds, desktop, preview);
             }
             SystemEvents.DisplaySettingsChanged += DisplaySettingsChanged;
             timer.Start();
@@ -70,28 +73,13 @@ public sealed class DesktopClock : IDisposable
         SystemEvents.DisplaySettingsChanged -= DisplaySettingsChanged;
         foreach (Face face in faces) face.Window.Close();
         faces.Clear();
-        try
-        {
-            // Explorer restores only the window group it minimized. Keep focus on a window opened during idle.
-            if (minimized && shell != null)
-            {
-                IntPtr selected = !ShellIsForeground() && ReadInput(out uint last) && last != inputAtShow
-                    ? GetForegroundWindow() : IntPtr.Zero;
-                ((dynamic)shell).UndoMinimizeALL();
-                if (selected != IntPtr.Zero) SetForegroundWindow(selected);
-            }
-        }
-        finally
-        {
-            minimized = false;
-            if (shell != null) Marshal.ReleaseComObject(shell);
-            shell = null;
-        }
+        previewUntil = 0;
     }
 
     private void Tick(object? sender, EventArgs e)
     {
-        if (!ReadInput(out uint last) || last != inputAtShow)
+        if (!ReadInput(out uint last) || last != inputAtShow ||
+            (previewUntil != 0 && Environment.TickCount64 >= previewUntil))
         {
             Hide();
             return;
@@ -128,7 +116,7 @@ public sealed class DesktopClock : IDisposable
             {
                 Width = 286, Height = 150, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize,
                 ShowInTaskbar = false, ShowActivated = false, Focusable = false, IsHitTestVisible = false,
-                AllowsTransparency = true, Background = Brush.Transparent, Topmost = true,
+                AllowsTransparency = true, Background = Brush.Transparent, Opacity = 0,
                 Content = new Border
                 {
                     BorderThickness = new Thickness(1), BorderBrush = new SolidColorBrush(Color.FromArgb(155, 230, 230, 230)),
@@ -139,7 +127,7 @@ public sealed class DesktopClock : IDisposable
             Update();
         }
 
-        public void Open(Rect bounds)
+        public void Open(Rect bounds, IntPtr desktop, bool preview)
         {
             var hwnd = new WindowInteropHelper(Window).EnsureHandle();
             const int extendedStyle = -20;
@@ -151,7 +139,20 @@ public sealed class DesktopClock : IDisposable
             GetWindowRect(hwnd, out Rect own);
             int x = bounds.Left + ((bounds.Right - bounds.Left) - (own.Right - own.Left)) / 2;
             int y = bounds.Top + ((bounds.Bottom - bounds.Top) - (own.Bottom - own.Top)) / 2;
-            SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, 0x15);
+            if (preview)
+            {
+                SetWindowPos(hwnd, new IntPtr(-1), x, y, 0, 0, 0x11); // HWND_TOPMOST, no activation
+            }
+            else
+            {
+                // Only move this clock. Place it between regular application windows and Explorer's icons.
+                IntPtr aboveDesktop = GetWindow(desktop, 3); // GW_HWNDPREV
+                uint flags = 0x11; // SWP_NOSIZE | SWP_NOACTIVATE
+                if (aboveDesktop == hwnd) flags |= 4; // already in place
+                if (!SetWindowPos(hwnd, aboveDesktop, x, y, 0, 0, flags))
+                    throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+            }
+            Window.Opacity = 1;
         }
 
         public void Update()
@@ -185,13 +186,17 @@ public sealed class DesktopClock : IDisposable
         finally { CloseDesktop(desktop); }
     }
 
-    private static bool ShellIsForeground()
+    private static IntPtr FindDesktopLayer()
     {
-        IntPtr foreground = GetForegroundWindow();
-        if (foreground == IntPtr.Zero || foreground == GetShellWindow()) return true;
-        var name = new StringBuilder(80);
-        GetClassNameW(foreground, name, name.Capacity);
-        return name.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd";
+        var shell = GetShellWindow();
+        if (shell == IntPtr.Zero) return IntPtr.Zero;
+        if (FindWindowExW(shell, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero) return shell;
+        // The classic Explorer desktop puts its icon view in a separate top-level WorkerW.
+        var worker = IntPtr.Zero;
+        while ((worker = FindWindowExW(IntPtr.Zero, worker, "WorkerW", null)) != IntPtr.Zero)
+            if (IsWindowVisible(worker) && FindWindowExW(worker, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero)
+                return worker;
+        return IntPtr.Zero;
     }
 
     [StructLayout(LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }
@@ -199,13 +204,14 @@ public sealed class DesktopClock : IDisposable
     private delegate bool MonitorEnum(IntPtr monitor, IntPtr dc, ref Rect bounds, IntPtr data);
     [DllImport("user32.dll")] private static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, MonitorEnum visitor, IntPtr data);
     [DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref InputInfo input);
-    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern IntPtr GetShellWindow();
-    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hwnd);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)] private static extern int GetClassNameW(IntPtr hwnd, StringBuilder name, int length);
+    [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hwnd, uint command);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string className, string? title);
     [DllImport("user32.dll")] private static extern int GetWindowLongW(IntPtr hwnd, int index);
     [DllImport("user32.dll")] private static extern int SetWindowLongW(IntPtr hwnd, int index, int value);
-    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out Rect bounds);
     [DllImport("user32.dll")] private static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
     [DllImport("user32.dll")] private static extern bool CloseDesktop(IntPtr desktop);

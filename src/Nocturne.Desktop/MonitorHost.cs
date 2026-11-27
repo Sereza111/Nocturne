@@ -27,6 +27,11 @@ internal sealed class MonitorHost : IDisposable
     private bool displayOff;
     private long displayOffAt;
     private long nextDisplayTry;
+    private long nextSleepTry;
+    private string? sleepVeto;
+    private long nextDiagnostic;
+    private string? lastDiagnostic;
+    private long? sensorFailureSince;
     public bool Paused { get; private set; }
 
     public MonitorHost(MainWindow window)
@@ -108,6 +113,11 @@ internal sealed class MonitorHost : IDisposable
         monitoringSince = Environment.TickCount64;
         displayOff = false;
         nextDisplayTry = 0;
+        nextSleepTry = 0;
+        sleepVeto = null;
+        lastDiagnostic = null;
+        nextDiagnostic = 0;
+        sensorFailureSince = null;
         CloseClock();
         nextCoolingTry = 0;
         UpdateCooling(false);
@@ -123,7 +133,7 @@ internal sealed class MonitorHost : IDisposable
     {
         try
         {
-            clock.Show();
+            clock.Preview();
             preview = clock.IsVisible;
         }
         catch (Exception ex) { Log("Не удалось показать часы: " + ex.Message); }
@@ -155,52 +165,80 @@ internal sealed class MonitorHost : IDisposable
             if (displayOff && sample.InputIdle.TotalMilliseconds + 100 < Environment.TickCount64 - displayOffAt)
                 displayOff = false;
             bool manageDisplay = !Paused && !locked && (options.ScreenEnabled || options.DisplayOffEnabled);
-            power.SetAwake(!Paused && options.SleepEnabled, (manageDisplay && !displayOff) || preview);
-            bool presentation = !locked && power.IsPresentationActive();
-            bool audio = PowerController.IsMediaActive();
-            if (Paused || presentation || audio) policy.Reset();
+            if (sample.Valid) sensorFailureSince = null;
+            else sensorFailureSince ??= Environment.TickCount64;
+            bool useWindowsTimers = sensorFailureSince is long since && Environment.TickCount64 - since >= 60000;
+            power.SetAwake(!useWindowsTimers && !Paused && options.SleepEnabled,
+                (!useWindowsTimers && manageDisplay && !displayOff) || preview);
+            string? presentation = locked ? null : power.GetPresentationBlocker();
+            string? blocker = options.RespectFullscreen ? presentation : null;
+            blocker ??= options.RespectAudio ? PowerController.GetMediaBlocker() : null;
+            if (Paused || blocker != null) policy.Reset();
             var state = policy.Evaluate(sample, options);
-            string reason = Paused ? "Автоматика приостановлена" : presentation ? "Полноэкранное приложение" :
-                sample.Valid && sample.NetworkKiBPerSecond >= options.NetworkKiBPerSecond ? "Идёт передача данных" :
-                audio ? "Воспроизводится звук" : state.Reason;
+            string reason = Paused ? "Автоматика приостановлена" : blocker ?? state.Reason;
+            if (useWindowsTimers && !Paused) reason = "Действуют таймеры Windows. " + state.Reason;
 
             if (!clock.IsVisible) preview = false;
             if (!preview)
             {
-                bool showClock = !Paused && !locked && !displayOff && !presentation && state.ShowClock &&
+                bool showClock = !Paused && !locked && !displayOff && presentation == null && state.ShowClock &&
                     Environment.TickCount64 - monitoringSince >= TimeSpan.FromMinutes(options.ScreenIdleMinutes).TotalMilliseconds;
                 if (showClock && !clock.IsVisible) { clock.Show(); if (clock.IsVisible) Log("Включены часы рабочего стола."); }
                 if (!showClock && clock.IsVisible) CloseClock();
             }
-            bool eligible = !Paused && !preview && !audio && !presentation;
+            bool eligible = !Paused && !preview && blocker == null;
+            if (!state.ShouldSleep || !eligible)
+            {
+                nextSleepTry = 0;
+                sleepVeto = null;
+            }
             UpdateCooling(eligible && state.ShouldCool);
             if (eligible && !locked && !displayOff && state.ShouldTurnOffDisplay && !state.ShouldSleep &&
                 Environment.TickCount64 >= nextDisplayTry)
             {
                 power.SetAwake(options.SleepEnabled, false);
-                if (power.TryTurnOffDisplay())
+                if (power.TryTurnOffDisplay(options.RespectAudio, options.RespectFullscreen))
                 {
                     displayOff = true;
                     displayOffAt = Environment.TickCount64;
                     CloseClock();
                     Log("Запрошено отключение дисплея.");
                 }
-                else Log("Дисплей оставлен включённым по запросу другого приложения.");
+                else Log("Гашение отложено. " + power.LastVetoReason);
                 nextDisplayTry = Environment.TickCount64 + 60000;
             }
-            if (eligible && state.ShouldSleep)
+            if (eligible && state.ShouldSleep && Environment.TickCount64 >= nextSleepTry)
             {
-                CloseClock();
-                UpdateCooling(false);
-                Log("Запрошен переход в сон.");
+                nextSleepTry = Environment.TickCount64 + 30000;
                 try
                 {
-                    if (!power.Suspend()) Log("Сон отложен по запросу другого приложения.");
+                    if (power.Suspend(options.RespectAudio, options.RespectFullscreen,
+                        () => Log("Покой подтверждён. Отправляется запрос перехода в сон.")))
+                    {
+                        Log("Windows приняла запрос перехода в сон.");
+                        ResetAfterPowerChange();
+                        return;
+                    }
+                    sleepVeto = power.LastVetoReason;
                 }
-                finally { policy.Reset(); sampler.Reset(); }
+                catch (Exception ex) { sleepVeto = "Ошибка перехода в сон: " + ex.Message; }
             }
-
-            string title = Paused ? "Пауза" : !sample.Valid ? "Сбор данных" : state.QuietFor >= TimeSpan.FromSeconds(3)
+            if (sleepVeto != null) reason = sleepVeto;
+            bool quiet = eligible && state.CountingQuiet && sleepVeto == null;
+            if (!Paused && options.SleepEnabled && (useWindowsTimers || sample.InputIdle >= TimeSpan.FromMinutes(1)) && !quiet &&
+                (nextDiagnostic <= Environment.TickCount64 || (lastDiagnostic == null && sleepVeto != null)))
+            {
+                if (reason != lastDiagnostic || sleepVeto == null)
+                    Log($"Сон отложен. {reason}. Без ввода {Duration(sample.InputIdle)}, сеть {sample.NetworkKiBPerSecond:N1} КиБ/с, ЦП {sample.CpuPercent:N0} %, диск {sample.DiskMiBPerSecond:N2} МиБ/с.");
+                lastDiagnostic = reason;
+                nextDiagnostic = Environment.TickCount64 + 60000;
+            }
+            if (quiet && options.SleepEnabled)
+            {
+                var remaining = TimeSpan.FromMinutes(options.SleepQuietMinutes) - state.QuietFor;
+                if (remaining > TimeSpan.Zero) reason = "До сна " + Duration(remaining);
+            }
+            string title = Paused ? "Пауза" : !sample.Valid ? "Сбор данных" : sleepVeto != null ? "Сон отложен" : quiet
                 ? "Система в покое" : "Система активна";
             window.DisplayStatus(new DashboardStatus
             {

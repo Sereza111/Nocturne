@@ -41,7 +41,7 @@ public partial class MainWindow : Window
         HistoryList.ItemsSource = history;
         foreach (var field in new[] { ScreenMinutes, DisplayOffMinutes, CoolingMinutes, SleepMinutes, NetworkThreshold, CpuThreshold, DiskThreshold })
             field.TextChanged += OnEdit;
-        foreach (var toggle in new[] { ScreenCheck, DisplayOffCheck, CoolingCheck, SleepCheck })
+        foreach (var toggle in new[] { ScreenCheck, DisplayOffCheck, CoolingCheck, SleepCheck, RespectAudioCheck, RespectFullscreenCheck })
         {
             toggle.Checked += OnEdit;
             toggle.Unchecked += OnEdit;
@@ -64,6 +64,8 @@ public partial class MainWindow : Window
         DisplayOffPlan.Text = DescribeDelay(options.DisplayOffEnabled, options.DisplayOffQuietMinutes);
         CoolingCheck.IsChecked = options.CoolingEnabled;
         SleepCheck.IsChecked = options.SleepEnabled;
+        RespectAudioCheck.IsChecked = options.RespectAudio;
+        RespectFullscreenCheck.IsChecked = options.RespectFullscreen;
         ScreenMinutes.Text = options.ScreenIdleMinutes.ToString(Russian);
         CoolingMinutes.Text = options.CoolingQuietMinutes.ToString(Russian);
         SleepMinutes.Text = options.SleepQuietMinutes.ToString(Russian);
@@ -88,7 +90,7 @@ public partial class MainWindow : Window
         NetworkValue.Text = status.Network;
         CpuValue.Text = status.Cpu;
         DiskValue.Text = status.Disk;
-        QuietValue.Text = $"Непрерывный покой · {status.Quiet}";
+        QuietValue.Text = $"Время покоя · {status.Quiet}";
         if (!string.IsNullOrWhiteSpace(status.Cooling))
             QuietValue.Text += $"     ·     Профиль охлаждения: {status.Cooling.ToLower(Russian)}";
         PauseButton.Content = status.Paused ? "Возобновить" : "Пауза";
@@ -137,6 +139,8 @@ public partial class MainWindow : Window
             ScreenEnabled = ScreenCheck.IsChecked == true,
             CoolingEnabled = CoolingCheck.IsChecked == true,
             SleepEnabled = SleepCheck.IsChecked == true,
+            RespectAudio = RespectAudioCheck.IsChecked == true,
+            RespectFullscreen = RespectFullscreenCheck.IsChecked == true,
             ScreenIdleMinutes = screen,
             DisplayOffEnabled = DisplayOffCheck.IsChecked == true,
             DisplayOffQuietMinutes = displayOff,

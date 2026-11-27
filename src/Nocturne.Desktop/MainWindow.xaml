@@ -301,7 +301,7 @@
               </Grid.ColumnDefinitions>
               <StackPanel VerticalAlignment="Center">
                 <CheckBox x:Name="DisplayOffCheck" Content="Гасить дисплей" AutomationProperties.Name="Гасить дисплей" />
-                <TextBlock Style="{StaticResource Subtle}" Text="Выключить монитор после непрерывного покоя. Ввод вернёт изображение." Margin="0,4,8,0" TextWrapping="Wrap" />
+                <TextBlock Style="{StaticResource Subtle}" Text="Выключить монитор при простое. Ввод вернёт изображение." Margin="0,4,8,0" TextWrapping="Wrap" />
               </StackPanel>
               <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <TextBox x:Name="DisplayOffMinutes" Width="71" AutomationProperties.Name="Гашение дисплея, длительность в минутах" />
@@ -317,7 +317,7 @@
               </Grid.ColumnDefinitions>
               <StackPanel VerticalAlignment="Center">
                 <CheckBox x:Name="CoolingCheck" Content="Охлаждение" AutomationProperties.Name="Охлаждение" />
-                <TextBlock Style="{StaticResource Subtle}" Text="Энергосберегающий профиль во время непрерывного покоя." Margin="0,4,8,0" TextWrapping="Wrap" />
+                <TextBlock Style="{StaticResource Subtle}" Text="Включить энергосберегающий профиль при простое." Margin="0,4,8,0" TextWrapping="Wrap" />
               </StackPanel>
               <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <TextBox x:Name="CoolingMinutes" Width="71" AutomationProperties.Name="Охлаждение, длительность в минутах" />
@@ -333,7 +333,7 @@
               </Grid.ColumnDefinitions>
               <StackPanel VerticalAlignment="Center">
                 <CheckBox x:Name="SleepCheck" Content="Спящий режим" AutomationProperties.Name="Спящий режим" />
-                <TextBlock Style="{StaticResource Subtle}" Text="После непрерывного покоя по всем показателям." Margin="0,4,8,0" TextWrapping="Wrap" />
+                <TextBlock Style="{StaticResource Subtle}" Text="Перейти в сон после заданного периода низкой нагрузки." Margin="0,4,8,0" TextWrapping="Wrap" />
               </StackPanel>
               <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <TextBox x:Name="SleepMinutes" Width="71" AutomationProperties.Name="Спящий режим, длительность в минутах" />
@@ -345,7 +345,7 @@
             <TextBlock DockPanel.Dock="Right" Text="" Foreground="#989898" FontSize="12" VerticalAlignment="Bottom" HorizontalAlignment="Right" />
             <TextBlock Text="Пороги активности" FontSize="19" FontWeight="SemiBold" />
           </DockPanel>
-          <TextBlock Text="При достижении любого порога отсчёт покоя начинается заново." Style="{StaticResource Subtle}" TextWrapping="Wrap" />
+          <TextBlock Text="Разовый всплеск откладывает действие. Повторная нагрузка сбрасывает отсчёт покоя." Style="{StaticResource Subtle}" TextWrapping="Wrap" />
           <Border Style="{StaticResource RuleRow}">
             <DockPanel>
               <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -373,6 +373,14 @@
               <TextBlock Text="Дисковая активность" VerticalAlignment="Center" FontWeight="SemiBold" />
             </DockPanel>
           </Border>
+          <TextBlock Text="Когда отложить сон" FontSize="19" FontWeight="SemiBold" Margin="0,23,0,6" />
+          <Border Style="{StaticResource RuleRow}">
+            <CheckBox x:Name="RespectAudioCheck" Content="Учитывать воспроизведение звука" />
+          </Border>
+          <Border Style="{StaticResource RuleRow}">
+            <CheckBox x:Name="RespectFullscreenCheck" Content="Не давать компьютеру уснуть, пока активно полноэкранное приложение" />
+          </Border>
+          <TextBlock Text="Windows также учитывает системные запросы приложений на запрет сна." Style="{StaticResource Subtle}" TextWrapping="Wrap" Margin="0,8,0,0" />
           <DockPanel Margin="0,18,0,0">
             <Button DockPanel.Dock="Right" Click="Save_Click" Content="Сохранить правила" Background="#E2E2E2" Foreground="#121212" />
             <TextBlock x:Name="SaveFeedback" Margin="0,0,10,0" TextWrapping="Wrap" VerticalAlignment="Center" Style="{StaticResource Subtle}" />

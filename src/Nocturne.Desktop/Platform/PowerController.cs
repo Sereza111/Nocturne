@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
 using Microsoft.Win32.SafeHandles;
 
 namespace Nocturne.Desktop.Platform;
@@ -27,10 +28,71 @@ public sealed class PowerController : IDisposable
         current = value;
     }
 
-    public bool IsPresentationActive() =>
-        SHQueryUserNotificationState(out int state) == 0 && state is 2 or 3 or 4;
+    public string? LastVetoReason { get; private set; }
+    public bool IsPresentationActive() => GetPresentationBlocker() != null;
+    public static bool IsMediaActive() => GetMediaBlocker() != null;
+    public static string? GetMediaBlocker() => AudioMeter.GetBlocker();
 
-    public static bool IsMediaActive() => AudioMeter.IsPlaying();
+    public string? GetPresentationBlocker()
+    {
+        if (SHQueryUserNotificationState(out int state) != 0) return null;
+        if (state == 4) return "В Windows включён режим презентации";
+        if (state is not (2 or 3)) return null;
+
+        IntPtr hwnd = GetForegroundWindow();
+        if (hwnd == IntPtr.Zero || hwnd == GetShellWindow() || IsIconic(hwnd)) return null;
+        var className = new StringBuilder(128);
+        GetClassNameW(hwnd, className, className.Capacity);
+        if (className.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd")
+            return null;
+        GetWindowThreadProcessId(hwnd, out uint pid);
+        string? name = ProcessName(pid);
+        if (pid == Environment.ProcessId || IsWallpaperRenderer(name) || name is "LockApp" or "LogonUI")
+            return null;
+        // QUNS_BUSY also covers notification suppression. Confirm an actual full-monitor window.
+        if (state == 2)
+        {
+            var monitor = new MonitorInfo { Size = (uint)Marshal.SizeOf<MonitorInfo>() };
+            if (!GetMonitorInfoW(MonitorFromWindow(hwnd, 2), ref monitor) || !GetWindowRect(hwnd, out var frame))
+                return null;
+            var bounds = monitor.Bounds;
+            if (frame.Left > bounds.Left || frame.Top > bounds.Top || frame.Right < bounds.Right || frame.Bottom < bounds.Bottom)
+                return null;
+            // Maximized framed windows can extend behind an auto-hidden taskbar.
+            if (IsZoomed(hwnd) && (GetWindowLongW(hwnd, -16) & 0x00C00000) != 0) return null;
+        }
+        return name is null ? "Полноэкранное приложение" : $"Полноэкранное приложение · {name}.exe";
+    }
+
+    internal static bool IsWallpaperRenderer(string? name) =>
+        name?.ToLowerInvariant() is "wallpaper32" or "wallpaper64" or "webwallpaper32" or
+            "webwallpaper64" or "edgewallpaper32" or "edgewallpaper64";
+
+    internal static string? ProcessName(uint pid)
+    {
+        if (pid == 0) return null;
+        try
+        {
+            using var process = Process.GetProcessById((int)pid);
+            return process.ProcessName;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception)
+        {
+            return null;
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] private struct MonitorInfo { public uint Size; public Rect Bounds, WorkArea; public uint Flags; }
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern int GetWindowLongW(IntPtr hwnd, int index);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint process);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)] private static extern int GetClassNameW(IntPtr hwnd, StringBuilder name, int capacity);
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint fallback);
+    [DllImport("user32.dll", ExactSpelling = true)] private static extern bool GetMonitorInfoW(IntPtr monitor, ref MonitorInfo info);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out Rect frame);
 
     private static uint ReadExecutionState()
     {
@@ -40,10 +102,28 @@ public sealed class PowerController : IDisposable
         return state;
     }
 
-    public bool TryTurnOffDisplay()
+    private bool IsBlocked(uint mask, bool respectAudio, bool respectFullscreen)
+    {
+        LastVetoReason = respectFullscreen ? GetPresentationBlocker() : null;
+        if (LastVetoReason == null && respectAudio) LastVetoReason = GetMediaBlocker();
+        if (LastVetoReason == null)
+        {
+            uint requests = ReadExecutionState() & mask;
+            LastVetoReason = requests switch
+            {
+                SystemRequired => "Windows удерживает компьютер включённым (SYSTEM_REQUIRED)",
+                DisplayRequired => "Windows удерживает дисплей включённым (DISPLAY_REQUIRED)",
+                SystemRequired | DisplayRequired => "Windows удерживает компьютер и дисплей включёнными (SYSTEM_REQUIRED, DISPLAY_REQUIRED)",
+                _ => null
+            };
+        }
+        return LastVetoReason != null;
+    }
+
+    public bool TryTurnOffDisplay(bool respectAudio = true, bool respectFullscreen = true)
     {
         SetAwake((current & SystemRequired) != 0, false);
-        if ((ReadExecutionState() & DisplayRequired) != 0 || IsPresentationActive() || IsMediaActive())
+        if (IsBlocked(DisplayRequired, respectAudio, respectFullscreen))
             return false;
 
         IntPtr shell = GetShellWindow();
@@ -56,17 +136,18 @@ public sealed class PowerController : IDisposable
         return true;
     }
 
-    public bool Suspend()
+    public bool Suspend(bool respectAudio = true, bool respectFullscreen = true, Action? beforeSuspend = null)
     {
         uint previous = current;
         try
         {
             SetAwake(false, false);
             // Read aggregate execution state only after clearing this thread's own requirements.
-            if ((ReadExecutionState() & (SystemRequired | DisplayRequired)) != 0 || IsPresentationActive() || IsMediaActive())
+            if (IsBlocked(SystemRequired | DisplayRequired, respectAudio, respectFullscreen))
                 return false;
 
             using var privilege = new ShutdownPrivilege();
+            beforeSuspend?.Invoke();
             if (!SetSuspendState(false, false, false))
                 throw new Win32Exception(Marshal.GetLastWin32Error());
             return true;
@@ -140,7 +221,7 @@ internal static class AudioMeter
 {
     // Use the multimedia render endpoint's peak level. Release every reference each poll
     // so Bluetooth reconnects and default-endpoint changes are picked up immediately.
-    public static bool IsPlaying()
+    public static string? GetBlocker()
     {
         object? enumerator = null, device = null, meter = null;
         try
@@ -151,9 +232,9 @@ internal static class AudioMeter
             Guid iid = typeof(IAudioMeterInformation).GUID;
             output.Activate(ref iid, 23, IntPtr.Zero, out meter);
             ((IAudioMeterInformation)meter).GetPeakValue(out float peak);
-            return peak > 0.0001f && HasApplicationAudio(output);
+            return peak > 0.0001f && IsEndpointAudible(output) ? GetSessionBlocker(output) : null;
         }
-        catch (COMException) { return false; }
+        catch (COMException) { return null; }
         finally
         {
             if (meter != null) Marshal.ReleaseComObject(meter);
@@ -162,7 +243,23 @@ internal static class AudioMeter
         }
     }
 
-    private static bool HasApplicationAudio(IMMDevice output)
+    private static bool IsEndpointAudible(IMMDevice output)
+    {
+        object? volume = null;
+        try
+        {
+            var iid = typeof(IAudioEndpointVolume).GUID;
+            output.Activate(ref iid, 23, IntPtr.Zero, out volume);
+            var control = (IAudioEndpointVolume)volume;
+            control.GetMute(out bool muted);
+            control.GetMasterVolumeLevelScalar(out float gain);
+            return !muted && gain > 0;
+        }
+        catch (COMException) { return true; }
+        finally { if (volume != null) Marshal.ReleaseComObject(volume); }
+    }
+
+    private static string? GetSessionBlocker(IMMDevice output)
     {
         object? manager = null;
         IAudioSessionEnumerator? sessions = null;
@@ -172,7 +269,7 @@ internal static class AudioMeter
             output.Activate(ref iid, 23, IntPtr.Zero, out manager);
             ((IAudioSessionManager2)manager).GetSessionEnumerator(out sessions);
             sessions.GetCount(out int count);
-            bool wallpaperFound = false;
+            bool hasActiveSession = false;
             for (int i = 0; i < count; i++)
             {
                 sessions.GetSession(i, out object session);
@@ -181,23 +278,30 @@ internal static class AudioMeter
                     var control = (IAudioSessionControl2)session;
                     control.GetState(out int state);
                     if (state != 1) continue;
+                    hasActiveSession = true;
                     control.GetProcessId(out uint pid);
-                    if (IsWallpaperRenderer(pid))
-                    {
-                        wallpaperFound = true;
-                        continue;
-                    }
+                    string? name = PowerController.ProcessName(pid);
+                    if (PowerController.IsWallpaperRenderer(name)) continue;
+                    var volume = (ISimpleAudioVolume)session;
+                    volume.GetMute(out bool muted);
+                    volume.GetMasterVolume(out float gain);
+                    if (muted || gain <= 0) continue;
                     ((IAudioMeterInformation)session).GetPeakValue(out float level);
-                    if (level > 0.0001f) return true;
+                    if (level > 0.0001f)
+                        return name is null ? "Воспроизводится звук" : $"Воспроизводится звук · {name}.exe";
+                }
+                catch (COMException)
+                {
+                    // Sessions may expire or disconnect between enumeration and reading their state.
                 }
                 finally { Marshal.ReleaseComObject(session); }
             }
             // Preserve endpoint-only activity, e.g. renderers exposing no shared session.
-            return !wallpaperFound;
+            return hasActiveSession ? null : "Воспроизводится звук на устройстве вывода";
         }
         catch (Exception ex) when (ex is COMException or InvalidCastException)
         {
-            return true;
+            return "Воспроизводится звук на устройстве вывода";
         }
         finally
         {
@@ -206,18 +310,31 @@ internal static class AudioMeter
         }
     }
 
-    private static bool IsWallpaperRenderer(uint pid)
+    [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("5CDF2C82-841E-4546-9722-0CF74078229A")]
+    private interface IAudioEndpointVolume
     {
-        try
-        {
-            using var process = Process.GetProcessById((int)pid);
-            return process.ProcessName.ToLowerInvariant() is "wallpaper32" or "wallpaper64" or
-                "webwallpaper32" or "webwallpaper64" or "edgewallpaper32" or "edgewallpaper64";
-        }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception)
-        {
-            return false;
-        }
+        void RegisterControlChangeNotify();
+        void UnregisterControlChangeNotify();
+        void GetChannelCount();
+        void SetMasterVolumeLevel();
+        void SetMasterVolumeLevelScalar();
+        void GetMasterVolumeLevel();
+        void GetMasterVolumeLevelScalar(out float level);
+        void SetChannelVolumeLevel();
+        void SetChannelVolumeLevelScalar();
+        void GetChannelVolumeLevel();
+        void GetChannelVolumeLevelScalar();
+        void SetMute();
+        void GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
+    }
+
+    [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8")]
+    private interface ISimpleAudioVolume
+    {
+        void SetMasterVolume(float level, IntPtr context);
+        void GetMasterVolume(out float level);
+        void SetMute([MarshalAs(UnmanagedType.Bool)] bool mute, IntPtr context);
+        void GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
     }
 
     [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F")]

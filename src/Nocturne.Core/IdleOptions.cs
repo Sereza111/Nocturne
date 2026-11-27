@@ -2,6 +2,8 @@ namespace Nocturne.Core;
 
 public sealed record IdleOptions
 {
+    public bool RespectAudio { get; set; } = true;
+    public bool RespectFullscreen { get; set; } = true;
     public bool SleepEnabled { get; set; } = true;
     public bool ScreenEnabled { get; set; } = true;
     public bool DisplayOffEnabled { get; set; }
@@ -32,4 +34,5 @@ public sealed record IdleDecision(
     string Reason)
 {
     public bool ShouldTurnOffDisplay { get; init; }
+    public bool CountingQuiet { get; init; }
 }
